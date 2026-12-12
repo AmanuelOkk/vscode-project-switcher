@@ -1,0 +1,39 @@
+{
+  "name": "project-switcher-overlay",
+  "displayName": "Project Switcher Overlay",
+  "description": "Switch to open VS Code workspaces and browse their project folders with a native macOS overlay.",
+  "version": "0.2.0",
+  "publisher": "AmanOkuba",
+  "repository": { "type": "git", "url": "https://github.com/AmanuelOkk/vscode-project-switcher.git" },
+  "engines": { "vscode": "^1.95.0" },
+  "categories": ["Other"],
+  "preview": true,
+  "extensionKind": ["ui"],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      { "command": "projectSwitcher.pick", "title": "Project Switcher: Switch Open Workspace" },
+      { "command": "projectSwitcher.showOverlay", "title": "Project Switcher: Show Desktop Overlay" },
+      { "command": "projectSwitcher.refresh", "title": "Refresh Open Workspaces", "icon": "$(refresh)" },
+      { "command": "projectSwitcher.focus", "title": "Focus Workspace Window" }
+    ],
+    "views": {
+      "explorer": [
+        { "id": "projectSwitcher.openWorkspaces", "name": "Open Workspaces", "visibility": "collapsed" }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        { "command": "projectSwitcher.refresh", "when": "view == projectSwitcher.openWorkspaces", "group": "navigation" }
+      ],
+      "commandPalette": [
+        { "command": "projectSwitcher.refresh", "when": "false" },
+        { "command": "projectSwitcher.focus", "when": "false" }
+      ]
+    }
+  }
+}

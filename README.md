@@ -1,0 +1,39 @@
+# VS Code Project Switcher
+
+A macOS overlay that shows open VS Code and VS Code Insiders windows on each connected display. Click a project to bring its window forward, including when the window is minimized. The dot marks the active window. Each chevron collapses its own list, and the menu bar icon can hide or show all overlays.
+
+Drag the title area to reposition an overlay on its display. The app remembers each display’s position across rearrangements, reconnects, and restarts. Choose **Reset Overlay Positions** from the menu bar icon to return every overlay to its upper-left corner.
+
+## Run
+
+Requires macOS 14 or later and the Swift 6 toolchain. From this directory:
+
+```sh
+./build-app.sh
+open ".build/VS Code Project Switcher.app"
+```
+
+On the first run, choose **Enable Accessibility** in the overlay and turn on **VS Code Project Switcher** in **System Settings → Privacy & Security → Accessibility**. Once macOS grants access, the list refreshes automatically.
+
+The build script signs the app locally. A rebuild can invalidate the previous Accessibility grant even if System Settings still shows it enabled. Remove the old **VS Code Project Switcher** entry, choose **Enable Accessibility** in the running overlay again, and approve the current build.
+
+The app reads open window titles locally and displays the workspace portion of the standard macOS VS Code window title. A customized VS Code window title may change the displayed name.
+
+Under named and untitled workspaces, the overlay lists the root folders from their local VS Code workspace files. If more than one workspace has the same title, it uses VS Code’s saved window positions to match the folders to their windows. If the association is ambiguous, the row shows the workspace title alone.
+
+## Login startup
+
+To start the companion at login, add **VS Code Project Switcher** in **System Settings → General → Login Items & Extensions**. Use **Show or Hide Overlays** in the menu bar to hide them for the current session.
+
+If you previously configured the optional per-user `local.vscode-project-switcher` LaunchAgent, these commands disable it and stop its current instance:
+
+```sh
+launchctl disable "gui/$(id -u)/local.vscode-project-switcher"
+launchctl bootout "gui/$(id -u)/local.vscode-project-switcher"
+```
+
+## VS Code extension beta
+
+Run `./package-beta.sh` to produce a platform-specific VSIX and a companion app ZIP in `.build/beta/`. Share both files with testers. The [extension README](extension/README.md) includes installation and usage instructions.
+
+The extension is packaged for the `AmanOkuba` Marketplace publisher.
