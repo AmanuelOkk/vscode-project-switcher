@@ -63,7 +63,46 @@ final class OverlayWindow {
             host.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
             host.topAnchor.constraint(equalTo: backdrop.topAnchor),
         ])
+        addEdgeDragHandles(to: backdrop, above: host)
         panel.contentView = backdrop
+    }
+
+    private func addEdgeDragHandles(to backdrop: NSView, above host: NSView) {
+        let edgeThickness: CGFloat = 12
+        func handle() -> OverlayDragView {
+            let view = OverlayDragView()
+            view.translatesAutoresizingMaskIntoConstraints = false
+            view.onStart = { [weak self] in self?.beginDrag() }
+            view.onMove = { [weak self] in self?.moveOverlay() }
+            view.onEnd = { [weak self] in self?.finishDrag() }
+            backdrop.addSubview(view, positioned: .above, relativeTo: host)
+            return view
+        }
+
+        let top = handle()
+        let bottom = handle()
+        let left = handle()
+        let right = handle()
+        NSLayoutConstraint.activate([
+            top.topAnchor.constraint(equalTo: backdrop.topAnchor),
+            bottom.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor),
+            left.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
+            right.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
+        ])
+        for edge in [top, bottom] {
+            NSLayoutConstraint.activate([
+                edge.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
+                edge.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
+                edge.heightAnchor.constraint(equalToConstant: edgeThickness),
+            ])
+        }
+        for edge in [left, right] {
+            NSLayoutConstraint.activate([
+                edge.topAnchor.constraint(equalTo: top.bottomAnchor),
+                edge.bottomAnchor.constraint(equalTo: bottom.topAnchor),
+                edge.widthAnchor.constraint(equalToConstant: edgeThickness),
+            ])
+        }
     }
 
     func updateScreen(_ screen: NSScreen) {

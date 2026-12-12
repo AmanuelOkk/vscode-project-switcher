@@ -2,7 +2,7 @@
 
 A macOS overlay that shows open VS Code and VS Code Insiders windows on each connected display. Click a project to bring its window forward, including when the window is minimized. The dot marks the active window. Each chevron collapses its own list, and the menu bar icon can hide or show all overlays.
 
-Drag the title area to reposition an overlay on its display. The app remembers each display’s position across rearrangements, reconnects, and restarts. Choose **Reset Overlay Positions** from the menu bar icon to return every overlay to its upper-left corner.
+Drag the title area or any edge to reposition an overlay on its display. The app remembers each display’s position across rearrangements, reconnects, and restarts. Choose **Reset Overlay Positions** from the menu bar icon to return every overlay to its upper-left corner.
 
 ## Run
 

@@ -3,6 +3,7 @@ import SwiftUI
 
 @Observable
 final class OverlayLayout {
+    static let contentInset: CGFloat = 5
     var listHeightLimit: CGFloat = 292
 }
 
@@ -84,7 +85,7 @@ struct OverlayView: View {
                 }
             }
         }
-        .padding(9)
+        .padding(OverlayLayout.contentInset)
         .frame(width: 290, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.18)))
         .environment(\.colorScheme, .dark)
@@ -98,29 +99,29 @@ private struct DragHandle: NSViewRepresentable {
     let onMove: () -> Void
     let onEnd: () -> Void
 
-    func makeNSView(context: Context) -> InputView {
-        let view = InputView()
+    func makeNSView(context: Context) -> OverlayDragView {
+        let view = OverlayDragView()
         view.toolTip = "Drag to move the overlay"
         return view
     }
 
-    func updateNSView(_ view: InputView, context: Context) {
+    func updateNSView(_ view: OverlayDragView, context: Context) {
         view.onStart = onStart
         view.onMove = onMove
         view.onEnd = onEnd
     }
+}
 
-    final class InputView: NSView {
-        var onStart: (() -> Void)?
-        var onMove: (() -> Void)?
-        var onEnd: (() -> Void)?
+final class OverlayDragView: NSView {
+    var onStart: (() -> Void)?
+    var onMove: (() -> Void)?
+    var onEnd: (() -> Void)?
 
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-        override func mouseDown(with event: NSEvent) { onStart?() }
-        override func mouseDragged(with event: NSEvent) { onMove?() }
-        override func mouseUp(with event: NSEvent) { onEnd?() }
-    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    override func mouseDown(with event: NSEvent) { onStart?() }
+    override func mouseDragged(with event: NSEvent) { onMove?() }
+    override func mouseUp(with event: NSEvent) { onEnd?() }
 }
 
 private struct ProjectRow: View {
