@@ -120,27 +120,31 @@ struct WorkspaceFiles {
         return (name == "Untitled" && title != name) ? !untitledFiles.isEmpty : namedFiles[name] != nil
     }
 
-    func folders(for title: String, frame: CGRect?, among liveFrames: [CGRect?]) -> [String] {
+    static func isUntitled(_ title: String) -> Bool {
+        title != "Untitled" && titleKey(title) == "Untitled"
+    }
+
+    func file(for title: String, frame: CGRect?, among liveFrames: [CGRect?]) -> URL? {
         let name = Self.titleKey(title)
         let isUntitled = name == "Untitled" && title != name
         let candidates = isUntitled ? untitledFiles : (namedFiles[name] ?? [])
-        if candidates.isEmpty { return [] }
+        if candidates.isEmpty { return nil }
 
         if let frame, liveFrames.compactMap({ $0 }).filter({ Self.matches($0, frame) }).count == 1 {
             let matches = candidates.filter { file in
                 savedFrames[file].map { Self.matches($0, frame) } ?? false
             }
-            if matches.count == 1, let file = matches.first { return Self.readFolders(file) }
+            if matches.count == 1, let file = matches.first { return file }
         }
 
         let isClearlyWorkspace = isUntitled || title != name || !standaloneFolders.contains(name)
         if isClearlyWorkspace, candidates.count == 1, liveFrames.count == 1, let file = candidates.first {
-            return Self.readFolders(file)
+            return file
         }
-        return []
+        return nil
     }
 
-    private static func readFolders(_ file: URL) -> [String] {
+    static func readFolders(_ file: URL) -> [String] {
         let decoder = JSONDecoder()
         decoder.allowsJSON5 = true
         guard let data = try? Data(contentsOf: file),

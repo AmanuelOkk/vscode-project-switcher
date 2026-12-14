@@ -22,12 +22,16 @@ struct CodeWindow: Identifiable, Equatable {
     let application: NSRunningApplication
     let title: String
     let project: String
+    let workspaceFile: URL?
+    let alias: String?
+    var displayName: String { alias ?? project }
     let rootFolders: [String]
     let isActive: Bool
     let isMinimized: Bool
 
     static func == (left: Self, right: Self) -> Bool {
         left.id == right.id && left.target == right.target && left.title == right.title
+            && left.alias == right.alias && left.workspaceFile == right.workspaceFile
             && left.project == right.project && left.rootFolders == right.rootFolders
             && left.isActive == right.isActive && left.isMinimized == right.isMinimized
     }
@@ -41,6 +45,7 @@ final class CodeWindows: ObservableObject {
     @Published private(set) var switchFailed = false
 
     private static let bundleIDs: Set<String> = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"]
+    private var aliases = WorkspaceAliases()
     private var workspaceIndexes: [String: (refreshed: Date, files: WorkspaceFiles)] = [:]
 
     func requestAccess() {
@@ -111,7 +116,9 @@ final class CodeWindows: ObservableObject {
             return titled.enumerated().map { index, entry in
                 let original = matches[index].map { previous[$0] }
                 let peers = grouped[WorkspaceFiles.titleKey(entry.project)] ?? [index]
-                let roots = files?.folders(for: entry.project, frame: frames[index], among: peers.map { frames[$0] }) ?? []
+                let file = files?.file(for: entry.project, frame: frames[index], among: peers.map { frames[$0] })
+                let id = original?.id ?? UUID()
+                let alias = WorkspaceFiles.isUntitled(entry.project) ? aliases.name(file: file, id: id) : nil
                 let isActive: Bool
                 let isMinimized: Bool
                 switch entry.target {
@@ -123,20 +130,23 @@ final class CodeWindows: ObservableObject {
                     isMinimized = original?.isMinimized ?? false
                 }
                 return CodeWindow(
-                    id: original?.id ?? UUID(),
+                    id: id,
                     target: entry.target,
                     application: editor,
                     title: entry.title,
                     project: entry.project,
-                    rootFolders: roots,
+                    workspaceFile: file,
+                    alias: alias,
+                    rootFolders: file.map(WorkspaceFiles.readFolders) ?? [],
                     isActive: isActive,
                     isMinimized: isMinimized
                 )
             }
         }.sorted { left, right in
-            let byProject = left.project.localizedStandardCompare(right.project)
+            let byProject = left.displayName.localizedStandardCompare(right.displayName)
             return byProject == .orderedSame ? left.id.uuidString < right.id.uuidString : byProject == .orderedAscending
         }
+        aliases.retainWindows(Set(updated.filter { WorkspaceFiles.isUntitled($0.project) }.map(\.id)))
         if windows != updated { windows = updated }
     }
 
@@ -164,13 +174,18 @@ final class CodeWindows: ObservableObject {
         refresh()
     }
 
-    private func windowMenuItems(in app: AXUIElement) -> [(AXUIElement, String)] {
+    private func menuItems(_ name: String, in app: AXUIElement) -> [AXUIElement] {
         guard let menuBar = attribute(app, kAXMenuBarAttribute),
               CFGetTypeID(menuBar) == AXUIElementGetTypeID(),
               let menus = attribute(menuBar as! AXUIElement, kAXChildrenAttribute) as? [AXUIElement],
-              let windowMenu = menus.first(where: { attribute($0, kAXTitleAttribute) as? String == "Window" }),
+              let windowMenu = menus.first(where: { attribute($0, kAXTitleAttribute) as? String == name }),
               let menu = (attribute(windowMenu, kAXChildrenAttribute) as? [AXUIElement])?.first,
               let items = attribute(menu, kAXChildrenAttribute) as? [AXUIElement] else { return [] }
+        return items
+    }
+
+    private func windowMenuItems(in app: AXUIElement) -> [(AXUIElement, String)] {
+        let items = menuItems("Window", in: app)
         let titled = items.map { ($0, attribute($0, kAXTitleAttribute) as? String ?? "") }
         // VS Code appends Bring All to Front after its commands. AppKit appends window items after it.
         guard let boundary = titled.lastIndex(where: { $0.1 == "Bring All to Front" }) else { return [] }
@@ -214,5 +229,85 @@ final class CodeWindows: ObservableObject {
         // VS Code puts the workspace immediately after the active editor in its default macOS title.
         let parts = title.components(separatedBy: " — ")
         return parts.count > 1 && !parts[1].hasPrefix("Visual Studio Code") ? parts[1] : parts[0]
+    }
+}
+
+extension CodeWindows {
+    func rename(_ window: CodeWindow) {
+        let alert = NSAlert()
+        alert.messageText = "Rename in Overlay"
+        alert.informativeText = window.workspaceFile == nil
+            ? "The workspace file couldn’t be identified. This name lasts only for this window in the current overlay session."
+            : "The overlay will remember this name. The workspace in VS Code stays untitled."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = "Display name"
+        field.stringValue = window.alias ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Rename")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        alert.window.level = .modalPanel
+        NSApp.activate()
+        while alert.runModal() == .alertFirstButtonReturn {
+            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty {
+                setAlias(name, for: window)
+                return
+            }
+            alert.informativeText = "Enter a display name or choose Cancel."
+        }
+    }
+
+    func setAlias(_ name: String?, for window: CodeWindow) {
+        aliases.set(name, file: window.workspaceFile, id: window.id)
+        refresh()
+    }
+
+    func saveWorkspace(_ selected: CodeWindow) async {
+        refresh()
+        guard let window = windows.first(where: { $0.id == selected.id }),
+              window.project == selected.project, window.workspaceFile == selected.workspaceFile else {
+            showSaveHelp()
+            return
+        }
+        activate(window)
+        let app = AXUIElementCreateApplication(window.application.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        // Switching Spaces and restoring minimized windows can delay focus.
+        for _ in 0..<20 {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            guard window.application.isActive,
+                  let focused = attribute(app, kAXFocusedWindowAttribute),
+                  CFGetTypeID(focused) == AXUIElementGetTypeID(),
+                  let title = attribute(focused as! AXUIElement, kAXTitleAttribute) as? String,
+                  Self.projectTitle(from: title) == window.project else { continue }
+            switch window.target {
+            case .window(let target):
+                guard CFEqual(target, focused) else { continue }
+            case .menuItem:
+                guard title == window.title,
+                      windows.filter({ $0.application == window.application && $0.title == title }).count == 1
+                else { continue }
+            }
+            let command = menuItems("File", in: app).first { item in
+                guard let label = attribute(item, kAXTitleAttribute) as? String else { return false }
+                return label == "Save Workspace As..." || label == "Save Workspace As…"
+            }
+            guard let command, window.application.isActive,
+                  let current = attribute(app, kAXFocusedWindowAttribute), CFEqual(current, focused),
+                  AXUIElementPerformAction(command, kAXPressAction as CFString) == .success else { break }
+            workspaceIndexes.removeAll()
+            return
+        }
+        showSaveHelp()
+    }
+
+    private func showSaveHelp() {
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t open Save Workspace As"
+        alert.informativeText = "Select the intended VS Code window and choose File → Save Workspace As…"
+        alert.window.level = .modalPanel
+        NSApp.activate()
+        alert.runModal()
     }
 }

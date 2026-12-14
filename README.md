@@ -21,6 +21,14 @@ The app reads open window titles locally and displays the workspace portion of t
 
 Under named and untitled workspaces, the overlay lists the root folders from their local VS Code workspace files. If more than one workspace has the same title, it uses VS Code’s saved window positions to match the folders to their windows. If the association is ambiguous, the row shows the workspace title alone.
 
+## Naming untitled workspaces
+
+Right-click an **Untitled (Workspace)** row to choose an action.
+
+- **Rename in Overlay…** sets a local display name on all overlays. When the app can identify the workspace file, the name survives restarts. Otherwise the dialog explains that the name applies only to the current window and session.
+- **Reset Display Name** removes the overlay name.
+- **Save Workspace As…** brings the window forward and opens VS Code’s save dialog. Choose the filename and location there. Once saved, the overlay follows the new workspace title. If the app cannot verify the focused window or find the English menu command, use VS Code’s File menu directly.
+
 ## Login startup
 
 To start the companion at login, add **VS Code Project Switcher** in **System Settings → General → Login Items & Extensions**. Use **Show or Hide Overlays** in the menu bar to hide them for the current session.

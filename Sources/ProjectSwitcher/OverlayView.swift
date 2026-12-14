@@ -72,6 +72,16 @@ struct OverlayView: View {
                         VStack(spacing: 2) {
                             ForEach(projects.windows) { window in
                                 ProjectRow(window: window, accent: accent) { projects.activate(window) }
+                                    .contextMenu {
+                                        if WorkspaceFiles.isUntitled(window.project) {
+                                            Button("Rename in Overlay…") { projects.rename(window) }
+                                            Button("Save Workspace As…") {
+                                                Task { await projects.saveWorkspace(window) }
+                                            }
+                                            Button("Reset Display Name") { projects.setAlias(nil, for: window) }
+                                                .disabled(window.alias == nil)
+                                        }
+                                    }
                             }
                         }
                     }
@@ -142,7 +152,7 @@ private struct ProjectRow: View {
                     .foregroundStyle(window.isActive ? accent : .secondary)
                     .frame(width: 17)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(window.project)
+                    Text(window.displayName)
                         .font(.system(size: 12, weight: window.isActive ? .semibold : .medium))
                     ForEach(window.rootFolders.indices, id: \.self) { index in
                         Label(window.rootFolders[index], systemImage: "folder")
@@ -166,8 +176,8 @@ private struct ProjectRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .help(([window.project] + window.rootFolders).joined(separator: "\n"))
-        .accessibilityLabel(([window.project] + window.rootFolders).joined(separator: ", "))
+        .help(([window.displayName] + window.rootFolders).joined(separator: "\n"))
+        .accessibilityLabel(([window.displayName] + window.rootFolders).joined(separator: ", "))
         .accessibilityValue(window.isActive ? "Active window" : window.isMinimized ? "Minimized" : "")
     }
 }
