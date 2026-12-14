@@ -101,12 +101,15 @@ final class CodeWindows: ObservableObject {
             }
             let grouped = Dictionary(grouping: titled.indices) { WorkspaceFiles.titleKey(titled[$0].project) }
             let previous = windows.filter { $0.application.processIdentifier == pid }
-            let previousByTitle = Dictionary(grouping: previous, by: \.title)
-            let titleCounts = Dictionary(titled.map { ($0.title, 1) }, uniquingKeysWith: +)
+            let matches = matchWindows(
+                previous: previous.map { ($0.target, $0.title, $0.id) },
+                current: titled.map { ($0.target, $0.title) }
+            ) { target in
+                if case .window = target { return true }
+                return false
+            }
             return titled.enumerated().map { index, entry in
-                let original = previous.first { $0.target == entry.target }
-                    ?? (titleCounts[entry.title] == 1 && previousByTitle[entry.title]?.count == 1
-                        ? previousByTitle[entry.title]?.first : nil)
+                let original = matches[index].map { previous[$0] }
                 let peers = grouped[WorkspaceFiles.titleKey(entry.project)] ?? [index]
                 let roots = files?.folders(for: entry.project, frame: frames[index], among: peers.map { frames[$0] }) ?? []
                 let isActive: Bool
