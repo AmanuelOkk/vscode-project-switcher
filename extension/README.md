@@ -6,7 +6,7 @@ Switch between existing VS Code windows from the **Workspace Switcher** view in 
 
 [![Switching between TrailMap and WeatherAPI in VS Code](https://raw.githubusercontent.com/AmanuelOkk/vscode-project-switcher/main/demos/workspace-switcher-preview.gif)](https://github.com/AmanuelOkk/vscode-project-switcher/blob/main/demos/workspace-switcher-demo.mp4)
 
-[Watch the full video with music](https://github.com/AmanuelOkk/vscode-project-switcher/blob/main/demos/workspace-switcher-demo.mp4) · [Watch on LinkedIn](https://lnkd.in/p/gpavecj6)
+[Watch the full video with music](https://github.com/AmanuelOkk/vscode-project-switcher/blob/main/demos/workspace-switcher-demo.mp4) · [Watch on LinkedIn](https://www.linkedin.com/posts/aman-okuba-b3532119b_vscode-macos-developertools-ugcPost-7538717909284630528-2dH7/)
 
 See how to switch projects, drag the overlay, give an untitled workspace a display name, and use the overlay on a second monitor.
 
