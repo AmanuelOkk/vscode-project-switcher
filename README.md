@@ -2,6 +2,14 @@
 
 A macOS overlay that shows open VS Code and VS Code Insiders windows on each connected display. Click a project to bring its window forward, including when the window is minimized. The dot marks the active window. Each chevron collapses its own list, and the menu bar icon can hide or show all overlays.
 
+## Watch the 44-second demo
+
+[![Switching between TrailMap and WeatherAPI in VS Code](https://raw.githubusercontent.com/AmanuelOkk/vscode-project-switcher/main/demos/workspace-switcher-preview.gif)](https://github.com/AmanuelOkk/vscode-project-switcher/blob/main/demos/workspace-switcher-demo.mp4)
+
+[Watch the full video with music](https://github.com/AmanuelOkk/vscode-project-switcher/blob/main/demos/workspace-switcher-demo.mp4) · [Watch on LinkedIn](https://lnkd.in/p/gpavecj6)
+
+See how to switch projects, drag the overlay, give an untitled workspace a display name, and use the overlay on a second monitor.
+
 Drag the title area or any edge to reposition an overlay on its display. The app remembers each display’s position across rearrangements, reconnects, and restarts. Choose **Reset Overlay Positions** from the menu bar icon to return every overlay to its upper-left corner.
 
 ## Run
@@ -42,6 +50,6 @@ launchctl bootout "gui/$(id -u)/local.vscode-project-switcher"
 
 ## VS Code extension beta
 
-Run `./package-beta.sh` to produce a platform-specific VSIX and a companion app ZIP in `.build/beta/`. Share both files with testers. The [extension README](extension/README.md) includes installation and usage instructions.
+Run `./package-beta.sh` to produce a platform-specific VSIX with the bundled companion and a standalone companion ZIP in `.build/beta/`. Users who install the VSIX can set up the companion from inside VS Code. The [extension README](extension/README.md) includes setup and usage instructions.
 
 The extension is packaged for the `AmanOkuba` Marketplace publisher.

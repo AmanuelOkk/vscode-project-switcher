@@ -1,44 +1,36 @@
 'use strict';
 
 const vscode = require('vscode');
-const { access } = require('node:fs/promises');
 const { execFile } = require('node:child_process');
-const { homedir } = require('node:os');
-const { join } = require('node:path');
 const { promisify } = require('node:util');
 const { request, isDisconnected } = require('./client');
+const { findCompanion, canInstallCompanion, installCompanion } = require('./installer');
 
 const run = promisify(execFile);
-const appName = 'VS Code Project Switcher.app';
+const setupPromptKey = 'desktopSetupOfferedV2';
+const companionReadyKey = 'workspaceSwitcher.companionReady';
 
 async function showOverlay() {
   try {
     await request('show');
-    return;
+    return true;
   } catch (error) {
     if (!isDisconnected(error)) throw error;
   }
-  for (const app of [join(homedir(), 'Applications', appName), join('/Applications', appName)]) {
+  const app = await findCompanion();
+  if (!app) return false;
+  await run('/usr/bin/open', [app]);
+  // The native app takes a moment to open its local socket.
+  for (let attempt = 0; attempt < 20; attempt += 1) {
     try {
-      await access(app);
+      await request('show');
+      return true;
     } catch (error) {
-      if (error.code === 'ENOENT') continue;
-      throw error;
+      if (!isDisconnected(error)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 150));
     }
-    await run('/usr/bin/open', [app]);
-    // The native app takes a moment to open its local socket.
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      try {
-        await request('show');
-        return;
-      } catch (error) {
-        if (!isDisconnected(error)) throw error;
-        await new Promise(resolve => setTimeout(resolve, 150));
-      }
-    }
-    throw new Error('The desktop app opened without its local connection. Install the companion from this beta release.');
   }
-  throw new Error('Install VS Code Project Switcher.app from this beta release in Applications or ~/Applications.');
+  throw new Error('The desktop app opened without its local connection. Check that the current companion is installed.');
 }
 
 function describeWindow(window) {
@@ -51,20 +43,21 @@ function activate(context) {
   let windows = [];
   let tree;
   let pendingRefresh;
+  let pendingSetup;
   let timer;
 
   const supported = process.platform === 'darwin';
   function register(name, handler) {
     context.subscriptions.push(vscode.commands.registerCommand(name, async (...args) => {
       if (!supported) {
-        vscode.window.showInformationMessage('Project Switcher Overlay requires desktop VS Code on macOS.');
+        vscode.window.showInformationMessage('Workspace Switcher Overlay requires desktop VS Code on macOS.');
         return;
       }
       try {
         await handler(...args);
       } catch (error) {
         const message = isDisconnected(error)
-          ? 'Start the companion with Project Switcher: Show Desktop Overlay.'
+          ? 'Start the companion with Workspace Switcher: Show Desktop Overlay.'
           : error.message;
         vscode.window.showWarningMessage(message);
       }
@@ -72,7 +65,7 @@ function activate(context) {
   }
 
   const command = id => ({
-    command: 'projectSwitcher.focus',
+    command: 'workspaceSwitcher.focus',
     title: 'Focus Workspace Window',
     arguments: [id]
   });
@@ -86,11 +79,13 @@ function activate(context) {
       }
       try {
         windows = (await request('list')).windows;
+        await vscode.commands.executeCommand('setContext', companionReadyKey, true);
         tree.message = windows.length ? undefined : 'No open VS Code workspaces.';
       } catch (error) {
         windows = [];
+        await vscode.commands.executeCommand('setContext', companionReadyKey, false);
         tree.message = isDisconnected(error)
-          ? 'Start the companion with Project Switcher: Show Desktop Overlay.'
+          ? 'Run Workspace Switcher: Set Up Desktop Overlay.'
           : error.message;
       }
       changed.fire();
@@ -98,7 +93,7 @@ function activate(context) {
     return pendingRefresh;
   }
 
-  tree = vscode.window.createTreeView('projectSwitcher.openWorkspaces', {
+  tree = vscode.window.createTreeView('workspaceSwitcher.openWorkspaces', {
     treeDataProvider: {
       onDidChangeTreeData: changed.event,
       getChildren(window) {
@@ -124,11 +119,49 @@ function activate(context) {
     }
   });
 
-  register('projectSwitcher.showOverlay', async () => { await showOverlay(); await refresh(); });
-  register('projectSwitcher.refresh', refresh);
-  register('projectSwitcher.focus', async id => { await request('focus', id); await refresh(); });
-  register('projectSwitcher.pick', async () => {
-    const { windows: openWindows } = await listWithCompanion();
+  function setup() {
+    if (pendingSetup) return pendingSetup;
+    pendingSetup = (async () => {
+      if (await showOverlay()) return true;
+      if (!await canInstallCompanion()) {
+        throw new Error('Get the VSIX for your Mac’s architecture. The companion requires macOS 14 or later.');
+      }
+      await context.globalState.update(setupPromptKey, true);
+      const choice = await vscode.window.showInformationMessage(
+        'Install the bundled Project Switcher companion in your user Applications folder?',
+        'Install Companion', 'Not Now'
+      );
+      if (choice !== 'Install Companion') return false;
+      await vscode.window.withProgress({
+        location: vscode.ProgressLocation.Notification,
+        title: 'Setting up Project Switcher'
+      }, async () => {
+        await installCompanion();
+        await showOverlay();
+      });
+      void vscode.window.showInformationMessage(
+        'In the overlay, click Enable Accessibility and grant access in macOS System Settings.'
+      );
+      return true;
+    })().finally(() => { pendingSetup = undefined; });
+    return pendingSetup;
+  }
+
+  const setupAndRefresh = async () => { if (await setup()) await refresh(); };
+  register('workspaceSwitcher.setup', setupAndRefresh);
+  register('workspaceSwitcher.showOverlay', setupAndRefresh);
+  register('workspaceSwitcher.refresh', refresh);
+  register('workspaceSwitcher.focus', async id => { await request('focus', id); await refresh(); });
+  register('workspaceSwitcher.pick', async () => {
+    let listing;
+    try {
+      listing = await request('list');
+    } catch (error) {
+      if (!isDisconnected(error)) throw error;
+      if (!await setup()) return;
+      listing = await request('list');
+    }
+    const { windows: openWindows } = listing;
     if (!openWindows.length) {
       vscode.window.showInformationMessage('No open VS Code workspaces.');
       return;
@@ -156,16 +189,26 @@ function activate(context) {
   context.subscriptions.push(changed, tree, tree.onDidChangeVisibility(updatePolling),
     { dispose: () => clearInterval(timer) });
   updatePolling();
-}
-
-async function listWithCompanion() {
-  // Querying first keeps the overlay hidden if the user tucked it away.
-  try {
-    return await request('list');
-  } catch (error) {
-    if (!isDisconnected(error)) throw error;
-    await showOverlay();
-    return request('list');
+  if (supported && !context.globalState.get(setupPromptKey)) {
+    void (async () => {
+      let running = false;
+      try {
+        await request('list');
+        running = true;
+      } catch (error) {
+        // A running companion may need Accessibility approval before it can list windows.
+        running = !isDisconnected(error);
+      }
+      if (running || await findCompanion()) {
+        await context.globalState.update(setupPromptKey, true);
+        const choice = await vscode.window.showInformationMessage(
+          'Workspace Switcher found the macOS companion.', 'Set Up Desktop Overlay'
+        );
+        if (choice === 'Set Up Desktop Overlay') await setupAndRefresh();
+      } else if (await canInstallCompanion()) {
+        await setupAndRefresh();
+      }
+    })().catch(error => vscode.window.showWarningMessage(error.message));
   }
 }
 

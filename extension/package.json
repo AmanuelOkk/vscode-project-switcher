@@ -1,14 +1,15 @@
 {
-  "name": "project-switcher-overlay",
-  "displayName": "Project Switcher Overlay",
+  "name": "workspace-switcher-overlay",
+  "displayName": "Workspace Switcher Overlay",
   "description": "Switch to open VS Code workspaces and browse their project folders with a native macOS overlay.",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "publisher": "AmanOkuba",
   "repository": { "type": "git", "url": "https://github.com/AmanuelOkk/vscode-project-switcher.git" },
   "engines": { "vscode": "^1.95.0" },
   "categories": ["Other"],
   "preview": true,
   "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
   "main": "./extension.js",
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },
@@ -16,23 +17,48 @@
   },
   "contributes": {
     "commands": [
-      { "command": "projectSwitcher.pick", "title": "Project Switcher: Switch Open Workspace" },
-      { "command": "projectSwitcher.showOverlay", "title": "Project Switcher: Show Desktop Overlay" },
-      { "command": "projectSwitcher.refresh", "title": "Refresh Open Workspaces", "icon": "$(refresh)" },
-      { "command": "projectSwitcher.focus", "title": "Focus Workspace Window" }
+      { "command": "workspaceSwitcher.pick", "title": "Workspace Switcher: Switch Open Workspace" },
+      { "command": "workspaceSwitcher.showOverlay", "title": "Workspace Switcher: Show Desktop Overlay" },
+      { "command": "workspaceSwitcher.setup", "title": "Workspace Switcher: Set Up Desktop Overlay" },
+      { "command": "workspaceSwitcher.refresh", "title": "Refresh Open Workspaces", "icon": "$(refresh)" },
+      { "command": "workspaceSwitcher.focus", "title": "Focus Workspace Window" }
     ],
     "views": {
       "explorer": [
-        { "id": "projectSwitcher.openWorkspaces", "name": "Open Workspaces", "visibility": "collapsed" }
+        { "id": "workspaceSwitcher.openWorkspaces", "name": "Workspace Switcher", "visibility": "collapsed" }
       ]
     },
+    "walkthroughs": [
+      {
+        "id": "desktopSetup",
+        "title": "Set Up Workspace Switcher",
+        "description": "Connect VS Code to the bundled macOS desktop overlay.",
+        "when": "isMac",
+        "steps": [
+          {
+            "id": "companion",
+            "title": "Set up the desktop overlay",
+            "description": "Install and open the bundled companion, or open your existing copy. macOS may ask you to grant Accessibility access.\n[Set Up Desktop Overlay](command:workspaceSwitcher.setup)",
+            "media": { "markdown": "setup.md" },
+            "completionEvents": ["onContext:workspaceSwitcher.companionReady"]
+          }
+        ]
+      }
+    ],
+    "viewsWelcome": [
+      {
+        "view": "workspaceSwitcher.openWorkspaces",
+        "when": "isMac && !workspaceSwitcher.companionReady",
+        "contents": "[Set Up Desktop Overlay](command:workspaceSwitcher.setup)"
+      }
+    ],
     "menus": {
       "view/title": [
-        { "command": "projectSwitcher.refresh", "when": "view == projectSwitcher.openWorkspaces", "group": "navigation" }
+        { "command": "workspaceSwitcher.refresh", "when": "view == workspaceSwitcher.openWorkspaces", "group": "navigation" }
       ],
       "commandPalette": [
-        { "command": "projectSwitcher.refresh", "when": "false" },
-        { "command": "projectSwitcher.focus", "when": "false" }
+        { "command": "workspaceSwitcher.refresh", "when": "false" },
+        { "command": "workspaceSwitcher.focus", "when": "false" }
       ]
     }
   }
