@@ -14,7 +14,7 @@ enum ProjectSwitcher {
 }
 
 @MainActor
-private final class OverlayController: NSObject, NSApplicationDelegate {
+private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let projects = CodeWindows()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let positionsKey = "overlayPositionsByDisplay"
@@ -24,7 +24,7 @@ private final class OverlayController: NSObject, NSApplicationDelegate {
     private var overlaysVisible = true
     private var refreshTimer: Timer?
     private lazy var bridge = CompanionBridge { [weak self] request in
-        self?.handleCompanionRequest(request) ?? .init(error: "The overlay is closing.")
+        await self?.handleCompanionRequest(request) ?? .init(error: "The overlay is closing.")
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -32,10 +32,14 @@ private final class OverlayController: NSObject, NSApplicationDelegate {
 
         statusItem.button?.image = NSImage(systemSymbolName: "rectangle.3.group", accessibilityDescription: "VS Code Projects")
         let menu = NSMenu()
-        let toggle = menu.addItem(withTitle: "Show or Hide Overlays", action: #selector(toggleOverlay), keyEquivalent: "")
+        menu.delegate = self
+        statusItem.button?.toolTip = "VS Code Projects"
+        let toggle = menu.addItem(withTitle: "Show Overlays", action: #selector(toggleOverlay), keyEquivalent: "")
         toggle.target = self
         let reset = menu.addItem(withTitle: "Reset Overlay Positions", action: #selector(resetPosition), keyEquivalent: "")
         reset.target = self
+        let logs = menu.addItem(withTitle: "Open Switch Audit Folder", action: #selector(openAudit), keyEquivalent: "")
+        logs.target = self
         menu.addItem(.separator())
         let quit = menu.addItem(withTitle: "Quit Project Switcher", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
@@ -58,13 +62,32 @@ private final class OverlayController: NSObject, NSApplicationDelegate {
         bridge.stop()
     }
 
+    @objc private func openAudit() {
+        try? FileManager.default.createDirectory(at: SwitchAudit.directory, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        NSWorkspace.shared.open(SwitchAudit.directory)
+    }
+
     @objc private func updateOverlay() {
-        guard overlaysVisible else { return }
+        guard overlaysVisible, overlays.values.contains(where: \.isVisible) else { return }
         projects.refresh()
     }
 
+    private var canRestore: Bool {
+        !overlaysVisible || overlays.values.contains(where: \.needsRestore)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items.first?.title = canRestore ? "Show Overlays" : "Hide Overlays"
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showOverlay()
+        return true
+    }
+
     @objc private func toggleOverlay() {
-        if overlaysVisible {
+        if !canRestore {
             overlaysVisible = false
             overlays.values.forEach { $0.hide() }
         } else {
@@ -91,7 +114,10 @@ private final class OverlayController: NSObject, NSApplicationDelegate {
             if let overlay = overlays[key] {
                 overlay.updateScreen(screen)
             } else {
-                let overlay = OverlayWindow(screen: screen, projects: projects, offset: Self.point(positions[key])) { [weak self] offset in
+                let overlay = OverlayWindow(
+                    screen: screen, projects: projects, offset: Self.point(positions[key]),
+                    resetPositions: { [weak self] in self?.resetPosition() }
+                ) { [weak self] offset in
                     self?.save(offset, for: key)
                 }
                 overlays[key] = overlay
@@ -138,7 +164,7 @@ private final class OverlayController: NSObject, NSApplicationDelegate {
         return CFUUIDCreateString(nil, uuid) as String
     }
 
-    private func handleCompanionRequest(_ request: CompanionRequest) -> CompanionResponse {
+    private func handleCompanionRequest(_ request: CompanionRequest) async -> CompanionResponse {
         if request.action == "show" {
             showOverlay()
             return .init()
@@ -146,8 +172,16 @@ private final class OverlayController: NSObject, NSApplicationDelegate {
         guard request.action == "list" || request.action == "focus" else {
             return .init(error: "Unknown companion command.")
         }
+        let prior = projects.windows.first { $0.id == request.id }
+        func logRejection(_ reason: String) {
+            guard request.action == "focus", let id = request.id else { return }
+            var audit = SwitchAudit(time: Date(), source: "extension", requested: prior?.project ?? "unknown", windowID: id)
+            audit.outcome = reason
+            audit.record()
+        }
         projects.refresh()
         guard projects.hasPermission else {
+            logRejection("no-permission")
             return .init(error: "Enable Accessibility in the VS Code Project Switcher desktop app.")
         }
         if request.action == "list" {
@@ -157,9 +191,10 @@ private final class OverlayController: NSObject, NSApplicationDelegate {
             })
         }
         guard let window = projects.windows.first(where: { $0.id == request.id }) else {
+            logRejection("stale-id")
             return .init(error: "That VS Code window is no longer open. Refresh and try again.")
         }
-        projects.activate(window)
-        return projects.switchFailed ? .init(error: "Couldn’t switch to that VS Code window.") : .init()
+        let confirmed = await projects.activate(window, source: "extension")
+        return confirmed ? .init() : .init(error: projects.switchError ?? "Switch superseded.")
     }
 }

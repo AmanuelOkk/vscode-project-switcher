@@ -24,12 +24,12 @@ struct CompanionResponse: Encodable {
 @MainActor
 final class CompanionBridge {
     private let logger = Logger(subsystem: "local.vscode-project-switcher", category: "CompanionBridge")
-    private let handler: (CompanionRequest) -> CompanionResponse
+    private let handler: @MainActor (CompanionRequest) async -> CompanionResponse
     private var listener: NWListener?
     private var lock: Int32 = -1
     private var socket: URL?
 
-    init(handler: @escaping (CompanionRequest) -> CompanionResponse) {
+    init(handler: @escaping @MainActor (CompanionRequest) async -> CompanionResponse) {
         self.handler = handler
     }
 
@@ -100,7 +100,11 @@ final class CompanionBridge {
                     self.send(.init(error: "Request is too large."), on: connection)
                 } else if let end = payload.firstIndex(of: 10) {
                     let request = try? JSONDecoder().decode(CompanionRequest.self, from: payload.prefix(upTo: end))
-                    self.send(request.map(self.handler) ?? .init(error: "Invalid request."), on: connection)
+                    if let request {
+                        self.send(await self.handler(request), on: connection)
+                    } else {
+                        self.send(.init(error: "Invalid request."), on: connection)
+                    }
                 } else if complete {
                     self.send(.init(error: "Incomplete request."), on: connection)
                 } else {

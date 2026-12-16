@@ -39,4 +39,15 @@ menuReorderingAndSpaceChangesFollowTitles()
 previouslyDuplicatedIDsAreConsumedOnce()
 identicalTitlesKeepSeparateWindows()
 sameTitleMenuItemsRemainStable()
-print("5 window matching tests passed")
+let replacement = matchWindows(previous: [(1, "A", UUID())], current: [(2, "A")]) { $0 > 0 }
+precondition(replacement == [nil])
+func allowed(_ entries: [(Int, String?)], enabled: Bool = true) -> Bool {
+    validatedMenuTarget(expected: 1, title: "A", entries: entries, enabled: enabled)
+}
+precondition(allowed([(3, ""), (1, "A"), (2, "B")]))
+precondition(!allowed([(1, "B"), (2, "A")]))
+precondition(!allowed([(1, "A"), (2, "A")]))
+precondition(!allowed([(1, "A")], enabled: false))
+precondition(!allowed([(1, "A"), (2, nil)]))
+precondition(!allowed([]))
+print("Window identity and pre-switch validation tests passed")

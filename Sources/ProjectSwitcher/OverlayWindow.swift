@@ -18,10 +18,12 @@ final class OverlayWindow {
     private var screen: NSScreen
     private var offset: CGPoint?
     private let savePosition: (CGPoint) -> Void
+    private var edgeSizes: [NSLayoutConstraint] = []
     private var contentSize: CGSize?
     private var dragStart: (mouse: CGPoint, origin: CGPoint)?
 
-    init(screen: NSScreen, projects: CodeWindows, offset: CGPoint?, savePosition: @escaping (CGPoint) -> Void) {
+    init(screen: NSScreen, projects: CodeWindows, offset: CGPoint?,
+         resetPositions: @escaping () -> Void, savePosition: @escaping (CGPoint) -> Void) {
         self.screen = screen
         self.offset = offset
         self.savePosition = savePosition
@@ -45,7 +47,9 @@ final class OverlayWindow {
             },
             onDragStart: { [weak self] in self?.beginDrag() },
             onDrag: { [weak self] in self?.moveOverlay() },
-            onDragEnd: { [weak self] in self?.finishDrag() }
+            onDragEnd: { [weak self] in self?.finishDrag() },
+            closeOverlay: { [weak self] in self?.hide() },
+            resetPositions: resetPositions
         ))
         host.sizingOptions = [.intrinsicContentSize]
         let backdrop = NSVisualEffectView()
@@ -90,19 +94,20 @@ final class OverlayWindow {
             right.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
         ])
         for edge in [top, bottom] {
+            edgeSizes.append(edge.heightAnchor.constraint(equalToConstant: edgeThickness))
             NSLayoutConstraint.activate([
                 edge.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
                 edge.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
-                edge.heightAnchor.constraint(equalToConstant: edgeThickness),
             ])
         }
         for edge in [left, right] {
+            edgeSizes.append(edge.widthAnchor.constraint(equalToConstant: edgeThickness))
             NSLayoutConstraint.activate([
                 edge.topAnchor.constraint(equalTo: top.bottomAnchor),
                 edge.bottomAnchor.constraint(equalTo: bottom.topAnchor),
-                edge.widthAnchor.constraint(equalToConstant: edgeThickness),
             ])
         }
+        NSLayoutConstraint.activate(edgeSizes)
     }
 
     func updateScreen(_ screen: NSScreen) {
@@ -110,7 +115,11 @@ final class OverlayWindow {
         placePanel()
     }
 
+    var isVisible: Bool { panel.isVisible }
+    var needsRestore: Bool { !isVisible || layout.minimized }
+
     func show() {
+        layout.minimized = false
         placePanel()
         panel.orderFrontRegardless()
     }
@@ -155,6 +164,7 @@ final class OverlayWindow {
 
     private func placePanel() {
         guard dragStart == nil, let host = panel.contentView else { return }
+        for edge in edgeSizes { edge.constant = layout.minimized ? 0 : 12 }
         let display = screen.visibleFrame
         let position = offset ?? OverlayPlacement.defaultOffset
         let size = contentSize ?? host.fittingSize

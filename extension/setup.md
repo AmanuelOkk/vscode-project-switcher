@@ -1,5 +1,9 @@
-# Desktop overlay setup
+# Set up the desktop overlay
 
-The extension includes **VS Code Project Switcher.app**. Choose **Set Up Desktop Overlay** to install it in your user Applications folder or open your existing copy.
+On Apple silicon with macOS 14 or later, select **Set Up Desktop Overlay** and then **Install Companion**.
 
-If the overlay asks for permission, click **Enable Accessibility** and allow the app in macOS System Settings. Then expand **Workspace Switcher** in Explorer to see your open workspace windows.
+**Upgrading?** Setup opens an existing copy. Quit Project Switcher from its menu bar icon and move the previous app out of Applications before running setup again.
+
+In **System Settings → Privacy & Security → Accessibility**, enable **VS Code Project Switcher**. If needed, remove the old entry and add the app from `~/Applications`.
+
+Open two VS Code windows and click a project to switch. Use the gear for settings and switch accuracy. The yellow minus creates a draggable icon. Click it to restore. After closing the panel, choose **Show Overlays** in the menu bar.

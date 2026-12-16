@@ -42,7 +42,7 @@ final class CodeWindows: ObservableObject {
     @Published private(set) var windows: [CodeWindow] = []
     @Published private(set) var hasPermission = false
     @Published private(set) var editorIsRunning = false
-    @Published private(set) var switchFailed = false
+    @Published private(set) var switchError: String?
 
     private static let bundleIDs: Set<String> = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"]
     private var aliases = WorkspaceAliases()
@@ -117,7 +117,10 @@ final class CodeWindows: ObservableObject {
                 let original = matches[index].map { previous[$0] }
                 let peers = grouped[WorkspaceFiles.titleKey(entry.project)] ?? [index]
                 let file = files?.file(for: entry.project, frame: frames[index], among: peers.map { frames[$0] })
-                let id = original?.id ?? UUID()
+                // A cached extension row must never point at a different project.
+                let id = original.flatMap {
+                    $0.project == entry.project && $0.workspaceFile == file ? $0.id : nil
+                } ?? UUID()
                 let alias = WorkspaceFiles.isUntitled(entry.project) ? aliases.name(file: file, id: id) : nil
                 let isActive: Bool
                 let isMinimized: Bool
@@ -150,28 +153,111 @@ final class CodeWindows: ObservableObject {
         if windows != updated { windows = updated }
     }
 
-    func activate(_ window: CodeWindow) {
-        guard AXIsProcessTrusted(), !window.application.isTerminated else {
-            switchFailed = true
-            refresh()
-            return
+    private var currentAttempt = UUID()
+
+    @discardableResult
+    func activate(_ selected: CodeWindow, source: String) async -> Bool {
+        let token = UUID()
+        currentAttempt = token
+        let start = ProcessInfo.processInfo.systemUptime
+        func elapsed() -> Int { Int((ProcessInfo.processInfo.systemUptime - start) * 1000) }
+        var audit = SwitchAudit(time: Date(), source: source, requested: selected.project, windowID: selected.id)
+        audit.outcome = "blocked"
+        defer {
+            audit.elapsedMS = elapsed()
+            audit.record()
+            if currentAttempt == token {
+                switch audit.outcome {
+                case "confirmed": switchError = nil
+                case "blocked": switchError = "Switch blocked. Check the refreshed list and select the workspace again."
+                default: switchError = "Couldn’t verify the requested window."
+                }
+                refresh()
+            }
         }
+        refresh()
+        let rows = windows.filter { $0.id == selected.id }
+        guard hasPermission, !selected.application.isTerminated, !Task.isCancelled,
+              rows.count == 1, let window = rows.first,
+              window.project == selected.project, window.application == selected.application,
+              window.workspaceFile == selected.workspaceFile,
+              window.displayName == selected.displayName else { return false }
+
+        let editor = window.application
+        let app = AXUIElementCreateApplication(editor.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        func belongsToEditor(_ element: AXUIElement) -> Bool {
+            var pid: pid_t = 0
+            return AXUIElementGetPid(element, &pid) == .success && pid == editor.processIdentifier
+        }
+
         switch window.target {
         case .window(let element):
+            audit.route = "window"
+            guard belongsToEditor(element),
+                  let live = attribute(app, kAXWindowsAttribute) as? [AXUIElement],
+                  live.contains(where: { CFEqual($0, element) }),
+                  attribute(element, kAXSubroleAttribute) as? String == kAXStandardWindowSubrole,
+                  attribute(element, kAXTitleAttribute) as? String == window.title else { return false }
+            editor.unhide()
             if attribute(element, kAXMinimizedAttribute) as? Bool == true {
                 AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
             }
-            window.application.unhide()
-            window.application.activate()
+            editor.activate()
             let raised = AXUIElementPerformAction(element, kAXRaiseAction as CFString)
-            let becameMain = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-            switchFailed = raised != .success && becameMain != .success
+            let main = AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+            if raised != .success && main != .success { audit.actionError = raised.rawValue }
         case .menuItem(let item):
-            window.application.unhide()
-            window.application.activate()
-            switchFailed = AXUIElementPerformAction(item, kAXPressAction as CFString) != .success
+            audit.route = "menu"
+            // Read the menu again without activating VS Code or raising its last window.
+            let entries = menuItems("Window", in: app).map {
+                ($0, attribute($0, kAXTitleAttribute) as? String)
+            }
+            guard belongsToEditor(item),
+                  window.title == selected.title,
+                  windows.filter({ $0.application == editor && $0.title == window.title }).count == 1,
+                  let boundary = entries.lastIndex(where: { $0.1 == "Bring All to Front" }),
+                  validatedMenuTarget(expected: item, title: window.title,
+                      entries: Array(entries.dropFirst(boundary + 1)),
+                      enabled: attribute(item, kAXEnabledAttribute) as? Bool == true),
+                  attribute(item, kAXTitleAttribute) as? String == window.title else { return false }
+            let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
+            if result == .success {
+                editor.unhide()
+                if !editor.isActive { editor.activate() }
+            } else {
+                audit.actionError = result.rawValue
+            }
         }
-        refresh()
+
+        var check = FocusCheck()
+        repeat {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard token == currentAttempt, !Task.isCancelled else {
+                audit.outcome = "superseded"
+                return false
+            }
+            var matches = false
+            audit.observed = nil
+            if editor.isActive, let focused = attribute(app, kAXFocusedWindowAttribute),
+               CFGetTypeID(focused) == AXUIElementGetTypeID(),
+               let title = attribute(focused as! AXUIElement, kAXTitleAttribute) as? String, !title.isEmpty {
+                let project = Self.projectTitle(from: title)
+                audit.observed = project
+                switch window.target {
+                case .window(let element):
+                    matches = CFEqual(element, focused) && project == window.project
+                case .menuItem:
+                    matches = title == window.title
+                }
+            }
+            if check.confirmed(matches: matches, elapsedMS: elapsed()) {
+                audit.outcome = "confirmed"
+                return true
+            }
+        } while elapsed() < 2100
+        audit.outcome = audit.observed == nil ? "unverified" : "mismatch"
+        return false
     }
 
     private func menuItems(_ name: String, in app: AXUIElement) -> [AXUIElement] {
@@ -270,7 +356,7 @@ extension CodeWindows {
             showSaveHelp()
             return
         }
-        activate(window)
+        guard await activate(window, source: "saveWorkspace") else { return }
         let app = AXUIElementCreateApplication(window.application.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 0.25)
         // Switching Spaces and restoring minimized windows can delay focus.
