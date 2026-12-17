@@ -40,6 +40,11 @@ private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDe
         reset.target = self
         let logs = menu.addItem(withTitle: "Open Switch Audit Folder", action: #selector(openAudit), keyEquivalent: "")
         logs.target = self
+        let reports = menu.addItem(withTitle: "Offer Crash Reports on Launch", action: #selector(toggleReports), keyEquivalent: "")
+        reports.target = self
+        reports.state = UserDefaults.standard.bool(forKey: CrashReport.enabledKey) ? .on : .off
+        let review = menu.addItem(withTitle: "Review Latest Crash Report…", action: #selector(reviewCrash), keyEquivalent: "")
+        review.target = self
         menu.addItem(.separator())
         let quit = menu.addItem(withTitle: "Quit Project Switcher", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
@@ -51,6 +56,9 @@ private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDe
         let timer = Timer(timeInterval: 1, target: self, selector: #selector(updateOverlay), userInfo: nil, repeats: true)
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
+        if UserDefaults.standard.bool(forKey: CrashReport.enabledKey) {
+            checkCrashReports(automatic: true)
+        }
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
@@ -60,6 +68,48 @@ private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDe
     func applicationWillTerminate(_ notification: Notification) {
         refreshTimer?.invalidate()
         bridge.stop()
+    }
+
+    private let reviewedKey = "lastCrashReportDate"
+
+    @objc private func toggleReports(_ item: NSMenuItem) {
+        let enabled = item.state != .on
+        if enabled { UserDefaults.standard.set(Date(), forKey: reviewedKey) }
+        UserDefaults.standard.set(enabled, forKey: CrashReport.enabledKey)
+        item.state = enabled ? .on : .off
+    }
+
+    @objc private func reviewCrash() {
+        checkCrashReports(automatic: false)
+    }
+
+    private func checkCrashReports(automatic: Bool) {
+        let defaults = UserDefaults.standard
+        let cutoff = automatic ? (defaults.object(forKey: reviewedKey) as? Date ?? Date()) : Date.distantPast
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/DiagnosticReports")
+        Task {
+            let result = await Task.detached(priority: .utility) {
+                Result { try CrashReport.latest(in: folder, after: cutoff) }
+            }.value
+            if automatic && !defaults.bool(forKey: CrashReport.enabledKey) { return }
+            let alert = NSAlert()
+            guard let report = try? result.get() else {
+                if automatic { return }
+                alert.messageText = "No Project Switcher crash report available"
+                alert.informativeText = "No readable macOS crash report was found. Normal quits and failed updates may leave no crash report."
+                alert.runModal()
+                return
+            }
+            defaults.set(report.date, forKey: reviewedKey)
+            alert.messageText = "Review Project Switcher crash"
+            alert.informativeText = report.text + "\n\nCopy this summary to the clipboard and open GitHub? Paste it into a new issue to share it publicly. Nothing is submitted automatically."
+            alert.addButton(withTitle: "Dismiss")
+            alert.addButton(withTitle: "Copy & Open GitHub")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(report.text, forType: .string)
+            NSWorkspace.shared.open(URL(string: "https://github.com/AmanuelOkk/vscode-project-switcher/issues/new")!)
+        }
     }
 
     @objc private func openAudit() {

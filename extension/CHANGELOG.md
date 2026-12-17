@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.3.2
+
+- Fix companion updates that could leave the overlay stopped after quitting the old version.
+- Review and optionally share a macOS companion crash summary from the menu bar. Automatic checks are off by default.
+
+## 0.3.1
+
+- Automatically upgrade older macOS companions when the updated extension activates.
+
 ## 0.3.0
 
 - Minimize the overlay to a draggable icon, restore it with a click, or hide a panel on one display.

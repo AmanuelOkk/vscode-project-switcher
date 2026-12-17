@@ -15,8 +15,8 @@ Follow TrailMap and WeatherAPI across two displays. At 0:21, rename an untitled 
 This release supports **Apple silicon Macs running macOS 14 or later** with VS Code 1.95 or later.
 
 1. Install or update [Workspace Switcher Overlay](https://marketplace.visualstudio.com/items?itemName=AmanOkuba.workspace-switcher-overlay) in VS Code.
-2. **Upgrading from an earlier companion?** Setup reuses any installed copy. Choose **Quit Project Switcher** from its menu bar icon. In Finder, move the old **VS Code Project Switcher.app** out of the Applications folder to a backup location. Check both `~/Applications` and `/Applications`.
-3. Press **⇧⌘P**, run **Workspace Switcher: Set Up Desktop Overlay**, and choose **Install Companion**. The extension installs the bundled app in `~/Applications` and opens it.
+2. **Already installed the companion?** Reload VS Code after updating the extension. It automatically upgrades older copies in `~/Applications` or `/Applications` and restarts the app if it was running. If the system folder requires administrator access, quit the app and move it to `~/Applications`, then reload VS Code.
+3. **First installation?** Press **⇧⌘P**, run **Workspace Switcher: Set Up Desktop Overlay**, and choose **Install Companion**. The extension installs the bundled app in `~/Applications` and opens it.
 4. Click **Enable Accessibility** and allow **VS Code Project Switcher** under **System Settings → Privacy & Security → Accessibility**. If an old entry is already enabled but the list stays empty, remove it and add the new app from `~/Applications`.
 
 ## Switch workspaces
@@ -45,3 +45,9 @@ Click the gear beside **VS Code Projects**. **Switch accuracy** divides confirme
 **Record workspace switches** is on by default. Records stay on this Mac and can include project names, filenames derived from window titles, window IDs, times, switch methods and results. Turn recording off to stop new entries. Existing logs remain until rotated or deleted. Choose **Open Switch Audit Folder** from the menu bar to inspect or delete them. The companion keeps a current file and one backup, each about 5 MB at most.
 
 The extension and companion communicate through a local per-user socket. The extension receives workspace names and root folder labels. Switch records are never uploaded.
+
+### Optional crash reports
+
+In the companion’s menu bar, enable **Offer Crash Reports on Launch** to review the latest new crash the next time the app starts. This is off by default. Turn it off in the same menu. **Review Latest Crash Report…** runs a one-time check even when automatic checks are off.
+
+The app reads its own macOS crash reports in `~/Library/Logs/DiagnosticReports`. The preview includes the app version and build, macOS version, exception type, signal and up to eight app frame offsets. It excludes workspace names, file paths and switch history. Dismiss the preview to skip sharing. **Copy & Open GitHub** copies the summary and opens a blank issue form. Paste the summary and submit the issue only if you want to share it publicly. The companion never uploads a report automatically.

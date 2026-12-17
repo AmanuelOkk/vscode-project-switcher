@@ -2,7 +2,7 @@
   "name": "workspace-switcher-overlay",
   "displayName": "Workspace Switcher Overlay",
   "description": "Switch to open VS Code workspaces and browse their project folders with a native macOS overlay.",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "publisher": "AmanOkuba",
   "repository": { "type": "git", "url": "https://github.com/AmanuelOkk/vscode-project-switcher.git" },
   "engines": { "vscode": "^1.95.0" },
@@ -38,7 +38,7 @@
           {
             "id": "companion",
             "title": "Set up the desktop overlay",
-            "description": "Install the bundled app or open your existing copy. See the setup guide to replace an older companion. macOS may ask you to grant Accessibility access.\n[Set Up Desktop Overlay](command:workspaceSwitcher.setup)",
+            "description": "Install the bundled app or open your existing copy. Extension updates automatically upgrade older companions. macOS may ask you to grant Accessibility access.\n[Set Up Desktop Overlay](command:workspaceSwitcher.setup)",
             "media": { "markdown": "setup.md" },
             "completionEvents": ["onContext:workspaceSwitcher.companionReady"]
           }

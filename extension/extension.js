@@ -4,7 +4,7 @@ const vscode = require('vscode');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { request, isDisconnected } = require('./client');
-const { findCompanion, canInstallCompanion, installCompanion } = require('./installer');
+const { updateCompanion, findCompanion, canInstallCompanion, installCompanion } = require('./installer');
 
 const run = promisify(execFile);
 const setupPromptKey = 'desktopSetupOfferedV2';
@@ -47,6 +47,19 @@ function activate(context) {
   let timer;
 
   const supported = process.platform === 'darwin';
+  async function checkForUpdate() {
+    const key = 'companionCheckedVersion';
+    const version = context.extension.packageJSON.version;
+    if (!supported || context.globalState.get(key) === version) return;
+    if (await updateCompanion()) {
+      void vscode.window.showInformationMessage('Project Switcher companion updated. Check Accessibility access if your workspace list stays empty.');
+    }
+    await context.globalState.update(key, version);
+  }
+  const updateFinished = checkForUpdate().catch(error => {
+    void vscode.window.showWarningMessage(`Could not update Project Switcher. ${error.message} Reload VS Code to retry.`);
+  });
+
   function register(name, handler) {
     context.subscriptions.push(vscode.commands.registerCommand(name, async (...args) => {
       if (!supported) {
@@ -54,6 +67,7 @@ function activate(context) {
         return;
       }
       try {
+        await updateFinished;
         await handler(...args);
       } catch (error) {
         const message = isDisconnected(error)
@@ -191,6 +205,7 @@ function activate(context) {
   updatePolling();
   if (supported && !context.globalState.get(setupPromptKey)) {
     void (async () => {
+      await updateFinished;
       let running = false;
       try {
         await request('list');
