@@ -1,2 +1,2 @@
 .build/
-extension/resources/*.zip
+.DS_Store

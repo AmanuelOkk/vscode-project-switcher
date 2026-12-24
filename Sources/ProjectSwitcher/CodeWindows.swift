@@ -20,6 +20,7 @@ struct CodeWindow: Identifiable, Equatable {
     let id: UUID
     let target: Target
     let application: NSRunningApplication
+    let customProfile: Bool
     let title: String
     let project: String
     let workspaceFile: URL?
@@ -31,7 +32,7 @@ struct CodeWindow: Identifiable, Equatable {
 
     static func == (left: Self, right: Self) -> Bool {
         left.id == right.id && left.target == right.target && left.title == right.title
-            && left.alias == right.alias && left.workspaceFile == right.workspaceFile
+            && left.customProfile == right.customProfile && left.alias == right.alias && left.workspaceFile == right.workspaceFile
             && left.project == right.project && left.rootFolders == right.rootFolders
             && left.isActive == right.isActive && left.isMinimized == right.isMinimized
     }
@@ -39,6 +40,9 @@ struct CodeWindow: Identifiable, Equatable {
 
 @MainActor
 final class CodeWindows: ObservableObject {
+    @Published var namedProfiles = Set<UUID>()
+    @Published var activityDetails = [UUID: String]()
+    @Published var codexStatuses: [UUID: String] = [:]
     @Published private(set) var windows: [CodeWindow] = []
     @Published private(set) var hasPermission = false
     @Published private(set) var editorIsRunning = false
@@ -72,6 +76,8 @@ final class CodeWindows: ObservableObject {
 
         let updated = editors.flatMap { editor -> [CodeWindow] in
             let pid = editor.processIdentifier
+            let customProfile = windows.first { $0.application == editor }?.customProfile
+                ?? EditorProfile.isCustom(pid: pid, insiders: editor.bundleIdentifier == "com.microsoft.VSCodeInsiders")
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.25)
             let elements = attribute(app, kAXWindowsAttribute) as? [AXUIElement]
@@ -136,6 +142,7 @@ final class CodeWindows: ObservableObject {
                     id: id,
                     target: entry.target,
                     application: editor,
+                    customProfile: customProfile,
                     title: entry.title,
                     project: entry.project,
                     workspaceFile: file,
@@ -280,7 +287,7 @@ final class CodeWindows: ObservableObject {
         return windowEntries.filter { !$0.1.isEmpty }
     }
 
-    private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+    func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success ? value : nil
     }

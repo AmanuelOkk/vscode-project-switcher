@@ -16,6 +16,23 @@ enum ProjectSwitcher {
 @MainActor
 private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let projects = CodeWindows()
+    private let codexTasks = CodexTasks()
+    private var nextStatusCheck = Date.distantPast
+
+    private func refreshTasks() {
+        guard !projects.windows.isEmpty, Date() >= nextStatusCheck else { return }
+        nextStatusCheck = .distantFuture
+        let names = Dictionary(projects.windows.map { ($0.id, $0.project) }, uniquingKeysWith: { first, _ in first })
+        Task {
+            let statuses = await codexTasks.read(names)
+            let details = await codexTasks.details
+            if projects.activityDetails != details { projects.activityDetails = details }
+            let profiles = await codexTasks.namedProfiles
+            if profiles != projects.namedProfiles { projects.namedProfiles = profiles }
+            if projects.codexStatuses != statuses { projects.codexStatuses = statuses }
+            nextStatusCheck = Date().addingTimeInterval(2.5)
+        }
+    }
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let positionsKey = "overlayPositionsByDisplay"
     private let legacyPositionKey = "overlayTopLeft"
@@ -119,8 +136,8 @@ private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDe
     }
 
     @objc private func updateOverlay() {
-        guard overlaysVisible, overlays.values.contains(where: \.isVisible) else { return }
-        projects.refresh()
+        if overlaysVisible, overlays.values.contains(where: \.isVisible) { projects.refresh() }
+        refreshTasks()
     }
 
     private var canRestore: Bool {
@@ -215,9 +232,17 @@ private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDe
     }
 
     private func handleCompanionRequest(_ request: CompanionRequest) async -> CompanionResponse {
+        if request.action == "toggle" {
+            toggleOverlay()
+            return .init()
+        }
         if request.action == "show" {
             showOverlay()
             return .init()
+        }
+        if request.action == "codexComposer", let id = request.id,
+           let prompt = request.prompt, !prompt.isEmpty {
+            return .init(handoff: await projects.fillCodexComposer(id: id, prompt: prompt, autoSend: request.autoSend == true))
         }
         guard request.action == "list" || request.action == "focus" else {
             return .init(error: "Unknown companion command.")
@@ -235,9 +260,10 @@ private final class OverlayController: NSObject, NSApplicationDelegate, NSMenuDe
             return .init(error: "Enable Accessibility in the VS Code Project Switcher desktop app.")
         }
         if request.action == "list" {
+            refreshTasks()
             return .init(windows: projects.windows.map {
                 .init(id: $0.id, project: $0.project, rootFolders: $0.rootFolders,
-                      isActive: $0.isActive, isMinimized: $0.isMinimized)
+                      isActive: $0.isActive, isMinimized: $0.isMinimized, otherProfile: $0.customProfile || projects.namedProfiles.contains($0.id), activityDetails: projects.activityDetails[$0.id], codexStatus: projects.codexStatuses[$0.id])
             })
         }
         guard let window = projects.windows.first(where: { $0.id == request.id }) else {

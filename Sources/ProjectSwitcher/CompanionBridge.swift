@@ -5,6 +5,8 @@ import OSLog
 
 struct CompanionRequest: Decodable {
     let action: String
+    let prompt: String?
+    let autoSend: Bool?
     let id: UUID?
 }
 
@@ -15,8 +17,12 @@ struct CompanionResponse: Encodable {
         let rootFolders: [String]
         let isActive: Bool
         let isMinimized: Bool
+        let otherProfile: Bool
+        let activityDetails: String?
+        let codexStatus: String?
     }
 
+    var handoff: String?
     var windows: [Window]?
     var error: String?
 }
@@ -96,7 +102,7 @@ final class CompanionBridge {
             Task { @MainActor in
                 guard let self, error == nil else { connection.cancel(); return }
                 let payload = pending + (data ?? Data())
-                if payload.count > 4096 {
+                if payload.count > 256 * 1024 {
                     self.send(.init(error: "Request is too large."), on: connection)
                 } else if let end = payload.firstIndex(of: 10) {
                     let request = try? JSONDecoder().decode(CompanionRequest.self, from: payload.prefix(upTo: end))

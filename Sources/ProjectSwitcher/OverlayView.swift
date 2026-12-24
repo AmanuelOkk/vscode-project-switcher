@@ -188,7 +188,7 @@ struct OverlayView: View {
                     ScrollView {
                         VStack(spacing: 2) {
                             ForEach(listedWindows) { window in
-                                ProjectRow(window: window, accent: accent, showFolders: showFolders) { Task { await projects.activate(window, source: "overlay") } }
+                                ProjectRow(window: window, otherProfile: window.customProfile || projects.namedProfiles.contains(window.id), activityDetails: projects.activityDetails[window.id], codexStatus: projects.codexStatuses[window.id], accent: WorkspaceAccent.color(window.project), showFolders: showFolders) { Task { await projects.activate(window, source: "overlay") } }
                                     .contextMenu {
                                         if WorkspaceFiles.isUntitled(window.project) {
                                             Button("Rename in Overlay…") { projects.rename(window) }
@@ -271,6 +271,17 @@ final class OverlayDragView: NSView {
 
 private struct ProjectRow: View {
     let window: CodeWindow
+    let otherProfile: Bool
+    private func activityLabel(_ status: String) -> String {
+        guard let activityDetails else { return status }
+        let lines = activityDetails.components(separatedBy: "\n")
+        if lines.count > 1 { return status + " · " + String(lines.count) + " sources" }
+        let name = activityDetails.components(separatedBy: " · ")[0].components(separatedBy: " (")[0]
+        return String(name.prefix(12)) + " · " + status
+    }
+
+    let activityDetails: String?
+    let codexStatus: String?
     let accent: Color
     let showFolders: Bool
     let activate: () -> Void
@@ -285,7 +296,7 @@ private struct ProjectRow: View {
             HStack(spacing: 9) {
                 Image(systemName: window.isMinimized ? "minus.square" : "folder")
                     .font(.system(size: 13))
-                    .foregroundStyle(window.isActive ? accent : .secondary)
+                    .foregroundStyle(accent)
                     .frame(width: 17)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(window.displayName)
@@ -298,22 +309,36 @@ private struct ProjectRow: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)
+                if otherProfile {
+                    Label("Other profile", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .fixedSize()
+                        .help("This window uses a separate VS Code profile or extension directory. Enable Workspace Switcher there for AI task status.")
+                }
+                if let codexStatus {
+                    Label(activityLabel(codexStatus), systemImage: codexStatus == "Waiting for input" ? "questionmark.bubble.fill" : "terminal")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(codexStatus == "Done" ? Color.green : codexStatus == "Error" ? .red : codexStatus == "Waiting for input" ? .orange : .primary)
+                        .fixedSize()
+                        .help(activityDetails ?? ("AI activity · " + codexStatus))
+                }
                 if window.isActive {
-                    Circle().fill(accent).frame(width: 5, height: 5)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(accent).font(.system(size: 13))
                 }
             }
             .padding(.horizontal, 8)
             .frame(height: Self.height(for: window, showFolders: showFolders))
             .background(
-                window.isActive ? accent.opacity(0.16) : .white.opacity(hovered ? 0.10 : 0),
+                window.isActive ? accent.opacity(0.22) : .white.opacity(hovered ? 0.10 : 0),
                 in: RoundedRectangle(cornerRadius: 7)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .help(([window.displayName] + window.rootFolders).joined(separator: "\n"))
-        .accessibilityLabel(([window.displayName] + window.rootFolders).joined(separator: ", "))
+        .help(([window.displayName] + (otherProfile ? ["Other VS Code profile"] : []) + window.rootFolders).joined(separator: "\n"))
+        .accessibilityLabel(([window.displayName] + (otherProfile ? ["Other VS Code profile"] : []) + window.rootFolders).joined(separator: ", "))
         .accessibilityValue(window.isActive ? "Active window" : window.isMinimized ? "Minimized" : "")
     }
 }
