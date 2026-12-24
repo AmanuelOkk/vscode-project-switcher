@@ -1,6 +1,14 @@
-# VS Code Project Switcher for macOS
+# Workspace Pulse for macOS
 
-The Swift companion lists open VS Code windows and switches between them using macOS Accessibility. Install the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=AmanOkuba.workspace-switcher-overlay) for workspace registration and AI activity reporting. The extension is maintained separately.
+Switch between open VS Code windows with one click. See which projects are running AI tasks, which have finished, and where an assistant needs your input.
+
+**Apple silicon · macOS 14+ · VS Code 1.95+**
+
+[![Workspace Pulse showing sample Codex, Claude and Gemini activity](https://raw.githubusercontent.com/AmanuelOkk/vscode-project-switcher/main/docs/workspace-pulse.gif)](https://github.com/AmanuelOkk/vscode-project-switcher/blob/main/docs/workspace-pulse.mp4)
+
+[Watch the 25-second demo](https://github.com/AmanuelOkk/vscode-project-switcher/blob/main/docs/workspace-pulse.mp4) · The demo uses sample AI activity.
+
+The Swift companion lists open VS Code windows and switches between them using macOS Accessibility. Install the [Workspace Pulse extension](https://marketplace.visualstudio.com/items?itemName=AmanOkuba.workspace-switcher-overlay) for workspace registration and AI activity reporting. The extension is maintained separately.
 
 ## Local data
 
